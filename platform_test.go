@@ -112,8 +112,17 @@ func TestDefaultConfigMatchesOS(t *testing.T) {
 	if !byName["codex"].NeedsSudo || !strings.Contains(byName["codex"].UpdateCmd, "snap") {
 		t.Errorf("codex = %+v", byName["codex"])
 	}
-	if !strings.Contains(byName["gh"].UpdateCmd, "apt-get") {
-		t.Errorf("gh update = %q", byName["gh"].UpdateCmd)
+	gh := byName["gh"].UpdateCmd
+	if !strings.Contains(gh, "apt-get update") || !strings.Contains(gh, "apt-get install") {
+		t.Errorf("gh update = %q", gh)
+	}
+	// apt-get update exits non-zero when any configured repo is broken.
+	// Chain with || (never &&) so a flaky apt source still reaches the install.
+	if strings.Contains(gh, "&&") {
+		t.Errorf("gh update must not chain apt-get update with && (broken apt sources would skip the install); use || then the install: %q", gh)
+	}
+	if !strings.Contains(gh, "||") {
+		t.Errorf("gh update must continue after apt-get update failures with || before the install: %q", gh)
 	}
 }
 
