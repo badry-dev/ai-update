@@ -219,13 +219,15 @@ func (l *runLog) close() {
 }
 
 // keepSudoAlive refreshes the sudo timestamp until ctx is done.
+// Use NewTicker (not time.Tick) so cancel can Stop the timer and avoid a leak.
 func keepSudoAlive(ctx context.Context) {
-	tick := time.Tick(60 * time.Second)
+	ticker := time.NewTicker(60 * time.Second)
+	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-tick:
+		case <-ticker.C:
 			_ = exec.Command("sudo", "-n", "-v").Run()
 		}
 	}
