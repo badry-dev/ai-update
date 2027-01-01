@@ -1,8 +1,10 @@
 package main
 
 import (
+	"context"
 	"reflect"
 	"testing"
+	"time"
 )
 
 func TestLineWriter(t *testing.T) {
@@ -35,5 +37,22 @@ func TestLineWriter(t *testing.T) {
 		if !reflect.DeepEqual(pane, c.want) {
 			t.Errorf("%s: got %q, want %q", c.name, pane, c.want)
 		}
+	}
+}
+
+// TestKeepSudoAliveStopsOnCancel ensures the keepalive loop exits when the
+// run context ends (so NewTicker can be Stop'd instead of leaking via Tick).
+func TestKeepSudoAliveStopsOnCancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		keepSudoAlive(ctx)
+		close(done)
+	}()
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("keepSudoAlive did not return after cancel; use NewTicker and return on ctx.Done")
 	}
 }

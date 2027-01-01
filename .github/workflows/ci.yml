@@ -22,6 +22,9 @@ jobs:
       - name: gofmt
         shell: bash
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - name: ban time.Tick
+        shell: bash
+        run: bash scripts/check_no_time_tick.sh
       - run: go vet ./...
       - run: go test -race ./...
       - run: go build ./...
