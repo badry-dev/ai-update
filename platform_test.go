@@ -117,12 +117,29 @@ func TestDefaultConfigMatchesOS(t *testing.T) {
 		t.Errorf("gh update = %q", gh)
 	}
 	// apt-get update exits non-zero when any configured repo is broken.
-	// Chain with || (never &&) so a flaky apt source still reaches the install.
-	if strings.Contains(gh, "&&") {
-		t.Errorf("gh update must not chain apt-get update with && (broken apt sources would skip the install); use || then the install: %q", gh)
-	}
-	if !strings.Contains(gh, "||") {
-		t.Errorf("gh update must continue after apt-get update failures with || before the install: %q", gh)
+	// Run the default command with a stub sudo so both update outcomes still
+	// invoke the install; a mere || in the string is not enough.
+	for _, updateExit := range []string{"0", "1"} {
+		t.Run("gh install after apt-get update exit "+updateExit, func(t *testing.T) {
+			dir := t.TempDir()
+			logPath := filepath.Join(dir, "sudo.log")
+			stub := "#!/bin/sh\nif [ \"$1\" = \"-n\" ]; then shift; fi\nprintf '%s\\n' \"$*\" >> \"$SUDO_LOG\"\nif [ \"$1\" = \"apt-get\" ] && [ \"$2\" = \"update\" ]; then exit \"${APT_UPDATE_EXIT:-0}\"; fi\nexit 0\n"
+			if err := os.WriteFile(filepath.Join(dir, "sudo"), []byte(stub), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+			t.Setenv("SUDO_LOG", logPath)
+			t.Setenv("APT_UPDATE_EXIT", updateExit)
+			cmd := exec.Command("bash", "-c", gh)
+			out, _ := cmd.CombinedOutput()
+			logged, err := os.ReadFile(logPath)
+			if err != nil {
+				t.Fatalf("sudo stub did not run: %v\n%s", err, out)
+			}
+			if !strings.Contains(string(logged), "apt-get install") {
+				t.Fatalf("apt-get install was not invoked after apt-get update exit %s; keep the install after a failed update (continue to the install, do not && or || exit): %q\nlog:\n%s\n%s", updateExit, gh, logged, out)
+			}
+		})
 	}
 }
 
