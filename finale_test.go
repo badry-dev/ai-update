@@ -262,3 +262,55 @@ func TestDoneToolLabelUsesSessionHint(t *testing.T) {
 		})
 	}
 }
+
+// TestDoneQuitsOnlyWithQ replays the completed-screen keybug: esc/enter must
+// leave the session inspectable; only q may quit.
+func TestDoneQuitsOnlyWithQ(t *testing.T) {
+	doneModel := func(t *testing.T) model {
+		t.Helper()
+		m := newModel([]Tool{{Name: "claude"}, {Name: "codex"}}, nil, &runLog{path: filepath.Join(t.TempDir(), "session.log")})
+		t.Cleanup(m.cancel)
+		m.jobs[0].status, m.jobs[0].lines = stUpdated, []string{"claude log"}
+		m.jobs[1].status, m.jobs[1].lines = stCurrent, []string{"codex log"}
+		m.run = []int{0, 1}
+		m.w, m.h = 100, 40
+		m.started = time.Now().Add(-time.Second)
+		m.startNext()
+		if m.screen != scDone || !m.showSession {
+			t.Fatalf("screen=%v showSession=%v", m.screen, m.showSession)
+		}
+		return m
+	}
+
+	isQuit := func(cmd tea.Cmd) bool {
+		if cmd == nil {
+			return false
+		}
+		_, ok := cmd().(tea.QuitMsg)
+		return ok
+	}
+
+	m := doneModel(t)
+	for _, key := range []tea.KeyMsg{
+		{Type: tea.KeyEscape},
+		{Type: tea.KeyEnter},
+	} {
+		next, cmd := m.handleKey(key)
+		got := next.(model)
+		if isQuit(cmd) {
+			t.Fatalf("%q quit the completed session; only q should quit", key.String())
+		}
+		if got.screen != scDone {
+			t.Fatalf("%q left the done screen (%v)", key.String(), got.screen)
+		}
+		if !got.showSession {
+			t.Fatalf("%q hid the session poster; completed session must stay inspectable", key.String())
+		}
+		m = got
+	}
+
+	_, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
+	if !isQuit(cmd) {
+		t.Fatal("q on the done screen must quit; keep completed runs dismissible with q only")
+	}
+}
