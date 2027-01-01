@@ -131,13 +131,16 @@ func TestDefaultConfigMatchesOS(t *testing.T) {
 			t.Setenv("SUDO_LOG", logPath)
 			t.Setenv("APT_UPDATE_EXIT", updateExit)
 			cmd := exec.Command("bash", "-c", gh)
-			out, _ := cmd.CombinedOutput()
+			out, runErr := cmd.CombinedOutput()
 			logged, err := os.ReadFile(logPath)
 			if err != nil {
 				t.Fatalf("sudo stub did not run: %v\n%s", err, out)
 			}
 			if !strings.Contains(string(logged), "apt-get install") {
 				t.Fatalf("apt-get install was not invoked after apt-get update exit %s; keep the install after a failed update (continue to the install, do not && or || exit): %q\nlog:\n%s\n%s", updateExit, gh, logged, out)
+			}
+			if runErr != nil {
+				t.Fatalf("gh update exited with %v after apt-get update exit %s even though the install succeeded; the step result must reflect only the gh upgrade: %q\nlog:\n%s\n%s", runErr, updateExit, gh, logged, out)
 			}
 		})
 	}
