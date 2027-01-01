@@ -303,6 +303,9 @@ func TestDoneQuitsOnlyWithQ(t *testing.T) {
 		if got.screen != scDone {
 			t.Fatalf("%q left the done screen (%v)", key.String(), got.screen)
 		}
+		if !got.showSession {
+			t.Fatalf("%q hid the session poster; completed session must stay inspectable", key.String())
+		}
 		m = got
 	}
 
